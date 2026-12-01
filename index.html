@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test dettatura</title>
+<style>
+  :root { --ink:#16202b; --muted:#5d6b7a; --line:#d9e0e7; --bg:#f5f7f9; --card:#ffffff; --go:#0b6e4f; --stop:#b3261e; --ok:#0b6e4f; --ko:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#eef2f6; --muted:#9aa8b6; --line:#2c3947; --bg:#10161d; --card:#18212b; --go:#35b98b; --stop:#ef6a62; --ok:#35b98b; --ko:#ef6a62; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); line-height:1.45; }
+  main { max-width:520px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:20px; margin:4px 0 4px; }
+  p.sub { margin:0 0 18px; color:var(--muted); font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
+  button, a.btn { display:block; width:100%; border:0; border-radius:12px; padding:18px; font-size:18px; font-weight:600; text-align:center; text-decoration:none; cursor:pointer; }
+  #rec { background:var(--go); color:#fff; }
+  #rec.on { background:var(--stop); }
+  #conferma { background:var(--ink); color:var(--bg); margin-top:12px; }
+  a.btn { background:transparent; color:var(--ink); border:1px solid var(--line); margin-top:12px; }
+  button:disabled { opacity:.45; }
+  #timer { text-align:center; font-variant-numeric:tabular-nums; font-size:28px; margin:12px 0 4px; }
+  audio { width:100%; margin-top:12px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:last-child td { border-bottom:0; }
+  td.v { text-align:right; font-weight:600; padding-left:12px; }
+  .ok { color:var(--ok); } .ko { color:var(--ko); } .na { color:var(--muted); }
+  .note { font-size:13px; color:var(--muted); margin:0; }
+  h2 { font-size:15px; margin:0 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test dettatura</h1>
+  <p class="sub">Pagina di prova. L'audio resta su questo telefono e non viene inviato a nessuno.</p>
+
+  <div class="card">
+    <button id="rec">Detta nota</button>
+    <div id="timer">00:00</div>
+    <audio id="player" controls hidden></audio>
+    <button id="conferma" disabled>Conferma e torna a WhatsApp</button>
+    <a class="btn" id="torna" href="#">Torna a WhatsApp senza confermare</a>
+  </div>
+
+  <div class="card">
+    <h2>Esito della prova</h2>
+    <table>
+      <tr><td>Dove si è aperta la pagina</td><td class="v" id="r-browser">…</td></tr>
+      <tr><td>Microfono disponibile</td><td class="v" id="r-api">…</td></tr>
+      <tr><td>Permesso microfono all'apertura</td><td class="v" id="r-perm">…</td></tr>
+      <tr><td>Tempo per ottenere il microfono</td><td class="v" id="r-time">…</td></tr>
+      <tr><td>Registrazione riuscita</td><td class="v" id="r-rec">…</td></tr>
+      <tr><td>Aperture di questa pagina</td><td class="v" id="r-visite">…</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <p class="note">Fai la prova due volte: alla seconda apertura guarda se il telefono chiede di nuovo il permesso per il microfono. Poi fai uno screenshot di questa schermata.</p>
+  </div>
+</main>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var numero = (params.get('wa') || '393460967266').replace(/\D/g, '');
+  var linkWa = 'https://wa.me/' + numero;
+  document.getElementById('torna').href = linkWa;
+
+  function set(id, testo, classe) {
+    var el = document.getElementById(id);
+    el.textContent = testo;
+    el.className = 'v ' + (classe || '');
+  }
+
+  var ua = navigator.userAgent || '';
+  var dove;
+  if (/WhatsApp/i.test(ua)) dove = 'Dentro WhatsApp';
+  else if (/FBAN|FBAV|FB_IAB/i.test(ua)) dove = 'Browser interno Meta';
+  else if (/CriOS|Chrome/i.test(ua) && !/Edg/i.test(ua)) dove = 'Chrome';
+  else if (/Safari/i.test(ua)) dove = 'Safari';
+  else dove = 'Altro browser';
+  set('r-browser', dove, /WhatsApp|Meta/.test(dove) ? 'ok' : 'na');
+
+  var visite = 1;
+  try {
+    visite = (parseInt(localStorage.getItem('visite') || '0', 10) || 0) + 1;
+    localStorage.setItem('visite', String(visite));
+    set('r-visite', String(visite), 'na');
+  } catch (e) { set('r-visite', 'non rilevabile', 'na'); }
+
+  var haApi = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  set('r-api', haApi ? 'Sì' : 'No', haApi ? 'ok' : 'ko');
+  set('r-time', '—', 'na');
+  set('r-rec', '—', 'na');
+
+  if (navigator.permissions && navigator.permissions.query) {
+    try {
+      navigator.permissions.query({ name: 'microphone' }).then(function (p) {
+        var t = { granted: 'Già concesso', prompt: 'Da chiedere', denied: 'Negato' }[p.state] || p.state;
+        set('r-perm', t, p.state === 'granted' ? 'ok' : (p.state === 'denied' ? 'ko' : 'na'));
+      }).catch(function () { set('r-perm', 'non rilevabile', 'na'); });
+    } catch (e) { set('r-perm', 'non rilevabile', 'na'); }
+  } else { set('r-perm', 'non rilevabile', 'na'); }
+
+  var btn = document.getElementById('rec');
+  var conferma = document.getElementById('conferma');
+  var player = document.getElementById('player');
+  var timerEl = document.getElementById('timer');
+  var recorder = null, stream = null, pezzi = [], tick = null, inizio = 0;
+
+  if (!haApi) { btn.disabled = true; btn.textContent = 'Microfono non disponibile'; }
+
+  function mostraTempo() {
+    var s = Math.floor((Date.now() - inizio) / 1000);
+    timerEl.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function ferma() {
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    clearInterval(tick);
+    btn.classList.remove('on');
+    btn.textContent = 'Detta di nuovo';
+  }
+
+  btn.addEventListener('click', function () {
+    if (recorder && recorder.state === 'recording') { ferma(); return; }
+    var t0 = performance.now();
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      set('r-time', ((performance.now() - t0) / 1000).toFixed(1) + ' s', 'ok');
+      stream = s; pezzi = [];
+      try { recorder = new MediaRecorder(s); }
+      catch (e) { set('r-rec', 'No', 'ko'); s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) pezzi.push(ev.data); };
+      recorder.onstop = function () {
+        var blob = new Blob(pezzi, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size > 0) {
+          player.src = URL.createObjectURL(blob);
+          player.hidden = false;
+          conferma.disabled = false;
+          set('r-rec', 'Sì', 'ok');
+        } else { set('r-rec', 'No (audio vuoto)', 'ko'); }
+      };
+      recorder.start();
+      inizio = Date.now(); mostraTempo();
+      tick = setInterval(mostraTempo, 500);
+      btn.classList.add('on');
+      btn.textContent = 'Ferma';
+    }).catch(function (err) {
+      set('r-time', '—', 'na');
+      set('r-rec', 'No (' + (err && err.name ? err.name : 'errore') + ')', 'ko');
+    });
+  });
+
+  conferma.addEventListener('click', function () {
+    location.href = linkWa;
+  });
+})();
+</script>
+</body>
+</html>
